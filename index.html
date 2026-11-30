@@ -60,6 +60,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .ib:hover{color:var(--text);background:var(--surface2)}
 .ib:active{transform:scale(.92)}
 .seg .ib.on{background:var(--text);color:var(--bg)}
+.seg .rs{display:none;margin-inline-start:2px;position:relative}
+.seg .rs.show{display:grid;animation:pop .45s var(--ease)}
+.seg .rs::before{content:"";position:absolute;inset-inline-start:-3px;top:8px;bottom:8px;width:1px;background:var(--line2)}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 .tools>.ib{background:var(--surface);border:1px solid var(--line);border-radius:12px}
 
 /* Stage */
@@ -67,11 +71,23 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .device{
   height:100%;width:100%;display:flex;flex-direction:column;overflow:hidden;
   background:var(--surface);border:1px solid var(--line2);border-radius:18px;box-shadow:var(--shadow);
-  transition:width .7s var(--ease),max-height .7s var(--ease);
 }
+.dw{position:relative;height:100%;width:100%;transition:width .7s var(--ease),max-height .7s var(--ease)}
+.dragging,.dragging *{cursor:ew-resize!important;user-select:none}
+.dragging .dw{transition:none}
+.dragging .viewport iframe{pointer-events:none}
+.grip{position:absolute;top:50%;width:16px;height:80px;transform:translateY(-50%);display:grid;place-items:center;cursor:ew-resize;z-index:5;touch-action:none}
+.grip.l{left:-20px}.grip.r{right:-20px}
+.grip::after{content:"";width:4px;height:36px;border-radius:4px;background:var(--line2);transition:height .35s var(--ease),background .25s}
+.grip:hover::after,.dragging .grip::after{height:58px;background:var(--accent)}
+.badge{position:absolute;top:56px;left:50%;transform:translate(-50%,-6px);z-index:6;padding:5px 12px;border-radius:999px;background:var(--text);color:var(--bg);font-size:12.5px;font-weight:700;direction:ltr;font-variant-numeric:tabular-nums;opacity:0;pointer-events:none;transition:opacity .25s,transform .35s var(--ease)}
+.dragging .badge{opacity:1;transform:translate(-50%,0)}
 .bar{height:44px;flex:none;display:flex;align-items:center;gap:14px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--surface)}
 .dots{display:flex;gap:7px;direction:ltr}
-.dots b{width:10px;height:10px;border-radius:50%;background:var(--line2)}
+.dots b{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.14)}
+.dots b:nth-child(1){background:#ff5f57}
+.dots b:nth-child(2){background:#febc2e}
+.dots b:nth-child(3){background:#28c840}
 .url{flex:1;max-width:340px;margin-inline:auto;height:28px;border-radius:8px;background:var(--surface2);display:flex;align-items:center;justify-content:center;gap:8px;font-size:12px;color:var(--muted);direction:ltr;font-variant-numeric:tabular-nums;min-width:0}
 .url i{font-size:11px;opacity:.8}
 .bar .sp{width:46px}
@@ -135,6 +151,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .brand p{display:none}
   .seg{display:none}
   .stage{padding:6px 12px}
+  .grip{display:none}
   .dockwrap{padding:8px 12px 14px}
   .bar{height:38px}
   .ov-head,.ov-scroll{padding-inline:16px}
@@ -157,6 +174,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
       <button class="ib on" data-dev="desktop" title="سطح المكتب"><i class="fa-solid fa-desktop"></i></button>
       <button class="ib" data-dev="tablet" title="تابلت"><i class="fa-solid fa-tablet-screen-button"></i></button>
       <button class="ib" data-dev="mobile" title="موبايل"><i class="fa-solid fa-mobile-screen-button"></i></button>
+      <button class="ib rs" id="bReset" title="إعادة الحجم الأصلي"><i class="fa-solid fa-rotate-left"></i></button>
     </div>
     <button class="ib" id="bGrid" title="عرض الكل (G)"><i class="fa-solid fa-table-cells-large"></i></button>
     <button class="ib" id="bOpen" title="فتح في تبويب جديد"><i class="fa-solid fa-arrow-up-right-from-square"></i></button>
@@ -166,6 +184,10 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 </header>
 
 <main class="stage" id="stage">
+  <div class="dw" id="dw">
+  <div class="grip l" title="اسحب لتغيير العرض (نقرتان للإعادة)"></div>
+  <div class="grip r" title="اسحب لتغيير العرض (نقرتان للإعادة)"></div>
+  <div class="badge" id="badge"></div>
   <div class="device" id="device">
     <div class="bar">
       <div class="dots"><b></b><b></b><b></b></div>
@@ -181,6 +203,7 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
         <p>ضع هذا الملف بجانب القوالب داخل نفس المجلد، وتأكد من وجود <code id="errFile">01.html</code></p>
       </div>
     </div>
+  </div>
   </div>
 </main>
 
@@ -213,7 +236,8 @@ const url = n => C.folder + pad(n) + C.ext;
 
 const frame = $("#frame"), vp = $("#vp"), device = $("#device"), stage = $("#stage");
 const strip = $("#strip"), grid = $("#grid"), ov = $("#ov");
-let cur = 1, dev = "desktop", ovReady = false, io = null;
+let cur = 1, dev = "desktop", ovReady = false, io = null, customW = null;
+const dw = $("#dw");
 
 $("#tot").textContent = pad(C.count);
 $("#sub").textContent = C.count + " قالب جاهز للمعاينة";
@@ -237,11 +261,11 @@ for (let n = 1; n <= C.count; n++) {
 
 /* Layout: scale the iframe to fit the device frame */
 function layout() {
-  const W = DEV[dev];
+  const W = customW || DEV[dev];
   const availW = stage.clientWidth - parseFloat(getComputedStyle(stage).paddingInlineStart) * 2;
   const s = Math.min(1, availW / W);
-  device.style.maxHeight = MAXH[dev];
-  device.style.width = (W * s + 2) + "px";
+  dw.style.maxHeight = customW ? "none" : MAXH[dev];
+  dw.style.width = (W * s + 2) + "px";
   const vh = vp.clientHeight;
   frame.style.width = W + "px";
   frame.style.height = (vh / s) + "px";
@@ -301,9 +325,33 @@ setTimeout(function chk(){ if (!vp.classList.contains("loaded") && !vp.classList
 
 /* Devices */
 document.querySelectorAll("[data-dev]").forEach(b => b.onclick = () => {
-  dev = b.dataset.dev;
-  document.querySelectorAll("[data-dev]").forEach(x => x.classList.toggle("on", x === b));
-  layout();
+  dev = b.dataset.dev; customW = null;
+  markDev(); layout(); syncReset();
+});
+function markDev() { document.querySelectorAll("[data-dev]").forEach(x => x.classList.toggle("on", !customW && x.dataset.dev === dev)); }
+function syncReset() { $("#bReset").classList.toggle("show", !!customW || dev !== "desktop"); }
+function resetSize() { customW = null; dev = "desktop"; markDev(); layout(); syncReset(); }
+$("#bReset").onclick = resetSize;
+
+/* سحب الأطراف لتغيير العرض */
+document.querySelectorAll(".grip").forEach(g => {
+  g.addEventListener("dblclick", resetSize);
+  g.addEventListener("pointerdown", e => {
+    e.preventDefault(); g.setPointerCapture(e.pointerId);
+    const side = g.classList.contains("r") ? 1 : -1, x0 = e.clientX, w0 = dw.getBoundingClientRect().width;
+    const max = stage.clientWidth - 2 * parseFloat(getComputedStyle(stage).paddingInlineStart);
+    document.body.classList.add("dragging");
+    const mv = ev => {
+      customW = Math.round(Math.max(320, Math.min(max, w0 + 2 * side * (ev.clientX - x0))) - 2);
+      $("#badge").textContent = customW + " px";
+      markDev(); layout(); syncReset();
+    };
+    const up = () => {
+      document.body.classList.remove("dragging");
+      g.removeEventListener("pointermove", mv); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up);
+    };
+    g.addEventListener("pointermove", mv); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+  });
 });
 
 /* Overview */
