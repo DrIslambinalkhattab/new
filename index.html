@@ -230,6 +230,7 @@ for (let n = 1; n <= C.count; n++) {
   c.className = "card"; c.dataset.n = n; c.style.setProperty("--i", n - 1);
   c.innerHTML = '<div class="thumb"><iframe tabindex="-1" aria-hidden="true" data-src="' + url(n) + '"></iframe><span class="go"><i class="fa-solid fa-arrow-up-left"></i></span></div>' +
     '<div class="meta"><b>قالب ' + pad(n) + '</b><span>' + url(n) + '</span></div>';
+  c.querySelector("iframe").addEventListener("load", e => hideScroll(e.target));
   c.onclick = () => { go(n); closeOv(); };
   grid.appendChild(c);
 }
@@ -281,8 +282,18 @@ function go(n, silent) {
   }
 }
 
+/* إخفاء السكرول بار داخل القوالب (التمرير يفضل شغال) */
+function hideScroll(f) {
+  try {
+    const d = f.contentDocument; if (!d || d.getElementById("gal-noscroll")) return;
+    const s = d.createElement("style"); s.id = "gal-noscroll";
+    s.textContent = "html,body{scrollbar-width:none!important;-ms-overflow-style:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}";
+    (d.head || d.documentElement).appendChild(s);
+  } catch (e) {}
+}
 frame.addEventListener("load", () => {
   if (+frame.dataset.n !== cur) return;
+  hideScroll(frame);
   vp.classList.add("loaded");
   try { frame.contentWindow.addEventListener("keydown", onKey); } catch (e) {}
 });
