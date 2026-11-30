@@ -145,18 +145,42 @@ button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .meta b{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .meta span{font-size:12.5px;color:var(--muted);direction:ltr;font-variant-numeric:tabular-nums}
 
+/* ===== FIX: Mobile layout ===== */
 @media (max-width:760px){
   .top{grid-template-columns:1fr auto;padding:12px 16px 6px}
   .count{display:none}
   .brand p{display:none}
-  .seg{display:none}
-  .stage{padding:6px 12px}
+  /* إظهار أزرار الأجهزة على الموبايل */
+  .seg{display:flex}
+  .seg .ib{width:30px;height:30px;font-size:12px}
+  .stage{padding:4px 10px}
   .grip{display:none}
-  .dockwrap{padding:8px 12px 14px}
-  .bar{height:38px}
+  .dockwrap{padding:6px 10px 12px}
+  .bar{height:36px;gap:8px;padding:0 10px}
+  .dots{display:none}
+  .bar .sp{display:none}
+  .url{max-width:none;font-size:11px}
   .ov-head,.ov-scroll{padding-inline:16px}
   .grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+
+  /* جعل iframe قابل للتمرير على الموبايل بدلاً من الـ scale */
+  .device{border-radius:14px}
+  .viewport{overflow:auto;-webkit-overflow-scrolling:touch}
+  .viewport iframe{
+    position:static;
+    transform:none !important;
+    width:100% !important;
+    height:100% !important;
+    min-height:500px;
+  }
 }
+
+/* الموبايل في الوضع الأفقي */
+@media (max-width:760px) and (orientation:landscape){
+  .bar{height:30px}
+  .dockwrap{padding:4px 10px 8px}
+}
+
 @media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}.card{opacity:1;transform:none}}
 </style>
 </head>
@@ -239,6 +263,9 @@ const strip = $("#strip"), grid = $("#grid"), ov = $("#ov");
 let cur = 1, dev = "desktop", ovReady = false, io = null, customW = null;
 const dw = $("#dw");
 
+// كشف الموبايل
+const isMobile = () => window.innerWidth <= 760;
+
 $("#tot").textContent = pad(C.count);
 $("#sub").textContent = C.count + " قالب جاهز للمعاينة";
 $("#ovSub").textContent = C.count + " قالب — اضغط على أي قالب لعرضه";
@@ -261,6 +288,16 @@ for (let n = 1; n <= C.count; n++) {
 
 /* Layout: scale the iframe to fit the device frame */
 function layout() {
+  // على الموبايل: اتركه يتمدد طبيعي بـ CSS
+  if (isMobile()) {
+    dw.style.width = "";
+    dw.style.maxHeight = "";
+    frame.style.width = "";
+    frame.style.height = "";
+    frame.style.transform = "";
+    return;
+  }
+
   const W = customW || DEV[dev];
   const availW = stage.clientWidth - parseFloat(getComputedStyle(stage).paddingInlineStart) * 2;
   const s = Math.min(1, availW / W);
@@ -310,6 +347,8 @@ function go(n, silent) {
 function hideScroll(f) {
   try {
     const d = f.contentDocument; if (!d || d.getElementById("gal-noscroll")) return;
+    // على الموبايل: لا نخفي الـ scrollbar لأن المستخدم محتاج يتمرر
+    if (isMobile()) return;
     const s = d.createElement("style"); s.id = "gal-noscroll";
     s.textContent = "html,body{scrollbar-width:none!important;-ms-overflow-style:none!important}html::-webkit-scrollbar,body::-webkit-scrollbar,*::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}";
     (d.head || d.documentElement).appendChild(s);
@@ -409,6 +448,25 @@ function onKey(e) {
   else if (k === "f" || k === "F") $("#bFs").click();
 }
 document.addEventListener("keydown", onKey);
+
+/* Swipe support على الموبايل */
+(function(){
+  let tx = 0, ty = 0;
+  vp.addEventListener("touchstart", e => {
+    tx = e.changedTouches[0].screenX;
+    ty = e.changedTouches[0].screenY;
+  }, { passive: true });
+  vp.addEventListener("touchend", e => {
+    const dx = e.changedTouches[0].screenX - tx;
+    const dy = e.changedTouches[0].screenY - ty;
+    // فقط لو السحب أفقي أكتر من عمودي وأكتر من 60px
+    if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 60) {
+      // RTL: سحب لليمين = السابق، سحب لليسار = التالي
+      if (dx > 0) go(cur - 1);
+      else go(cur + 1);
+    }
+  }, { passive: true });
+})();
 
 /* Ambient glow */
 addEventListener("pointermove", e => {
